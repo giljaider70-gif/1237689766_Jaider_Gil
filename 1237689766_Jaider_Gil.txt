@@ -1,0 +1,126 @@
+01 :
+
+SELECT 
+    p.id AS pedido_id,
+    p.fecha_pedido,
+    CONCAT(c.nombre, ' ', c.apellido) AS cliente,
+    r.nombre AS restaurante,
+    CONCAT(rep.nombre, ' ', rep.apellido) AS repartidor,
+    ep.nombre AS estado_pedido,
+    p.total
+FROM pedidos p
+INNER JOIN clientes c ON p.cliente_id = c.id
+INNER JOIN restaurantes r ON p.restaurante_id = r.id
+LEFT JOIN repartidores rep ON p.repartidor_id = rep.id
+INNER JOIN estado_pedidos ep ON p.estado_pedido_id = ep.id;
+
+02 :
+
+SELECT 
+    dp.pedido_id,
+    prod.nombre AS producto,
+    cat.nombre AS categoria,
+    dp.cantidad,
+    dp.precio_unitario,
+    dp.subtotal
+FROM detalle_pedidos dp
+INNER JOIN productos prod ON dp.producto_id = prod.id
+INNER JOIN categorias cat ON prod.categoria_id = cat.id
+WHERE dp.pedido_id = 1;
+
+03 :
+
+SELECT 
+    r.id AS restaurante_id,
+    r.nombre AS restaurante,
+    COUNT(p.id) AS total_pedidos,
+    COALESCE(SUM(p.total), 0.00) AS total_ventas
+FROM restaurantes r
+LEFT JOIN pedidos p ON r.id = p.restaurante_id
+GROUP BY r.id, r.nombre
+ORDER BY total_ventas DESC;
+
+04 :
+
+SELECT 
+    p.id AS producto_id,
+    p.nombre AS producto,
+    r.nombre AS restaurante,
+    SUM(dp.cantidad) AS total_unidades_vendidas
+FROM detalle_pedidos dp
+INNER JOIN productos p ON dp.producto_id = p.id
+INNER JOIN restaurantes r ON p.restaurante_id = r.id
+GROUP BY p.id, p.nombre, r.nombre
+ORDER BY total_unidades_vendidas DESC
+LIMIT 5;
+
+05 :
+
+SELECT 
+    c.id AS cliente_id,
+    CONCAT(c.nombre, ' ', c.apellido) AS cliente,
+    c.correo,
+    COUNT(p.id) AS total_pedidos,
+    COALESCE(SUM(p.total), 0.00) AS total_gastado
+FROM clientes c
+LEFT JOIN pedidos p ON c.id = p.cliente_id
+GROUP BY c.id, c.nombre, c.apellido, c.correo
+ORDER BY total_gastado DESC;
+
+06 :
+
+SELECT 
+    r.id AS restaurante_id,
+    r.nombre AS restaurante,
+    ROUND(AVG(cal.puntaje_restaurante), 2) AS promedio_calificacion,
+    COUNT(cal.id) AS total_evaluaciones
+FROM restaurantes r
+INNER JOIN pedidos p ON r.id = p.restaurante_id
+INNER JOIN calificaciones cal ON p.id = cal.pedido_id
+GROUP BY r.id, r.nombre
+ORDER BY promedio_calificacion DESC;
+
+07 :
+
+SELECT 
+    rep.id AS repartidor_id,
+    CONCAT(rep.nombre, ' ', rep.apellido) AS repartidor,
+    rep.tipo_vehiculo,
+    COUNT(p.id) AS pedidos_entregados
+FROM repartidores rep
+INNER JOIN pedidos p ON rep.id = p.repartidor_id
+INNER JOIN estado_pedidos ep ON p.estado_pedido_id = ep.id
+WHERE ep.nombre = 'Entregado'
+GROUP BY rep.id, rep.nombre, rep.apellido, rep.tipo_vehiculo
+ORDER BY pedidos_entregados DESC;
+
+08 :
+
+SELECT 
+    p.id AS producto_id,
+    p.nombre AS producto,
+    r.nombre AS restaurante,
+    p.precio
+FROM productos p
+INNER JOIN restaurantes r ON p.restaurante_id = r.id
+LEFT JOIN detalle_pedidos dp ON p.id = dp.producto_id
+WHERE dp.producto_id IS NULL;
+
+09:
+
+DELIMITER //
+
+CREATE TRIGGER tr_detalle_pedidos_insert_total
+AFTER INSERT ON detalle_pedidos
+FOR EACH ROW
+BEGIN
+    UPDATE pedidos
+    SET total = (
+        SELECT COALESCE(SUM(subtotal), 0)
+        FROM detalle_pedidos
+        WHERE pedido_id = NEW.pedido_id
+    ) + costo_envio
+    WHERE id = NEW.pedido_id;
+END //
+
+DELIMITER ;
